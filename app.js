@@ -110,11 +110,14 @@ async function refreshRates(force) {
 }
 
 // ---------- trip math ----------
+const fixedTotal = t => (t && t.fixed || []).reduce((a, f) => a + toHome(f.amt, f.cur), 0);
+const budgetMode = t => (t && t.budgetMode) || (t && +t.budget > 0 ? 'day' : 'total');
+const dayBudget = t => (!t ? 0 : budgetMode(t) === 'total' ? Math.max(0, (+t.total || 0) - fixedTotal(t)) : +t.budget || 0);
 function tripDays() { const t = S.trip; if (!t || !t.start || !t.end) return []; const a = dnum(t.start), b = dnum(t.end); const out = []; for (let n = a; n <= b && out.length < 400; n++) out.push(kfromN(n)); return out; }
 const typedOn = k => S.entries.filter(e => e.day === k);
 const spentOn = k => (S.closed[k] ? S.closed[k].kd : typedOn(k).reduce((a, e) => a + toHome(e.amt, e.cur), 0));
 function figures() {
-  const days = tripDays(), t = today(), budget = S.trip ? +S.trip.budget || 0 : 0;
+  const days = tripDays(), t = today(), budget = dayBudget(S.trip);
   if (!days.length) return null;
   const phase = t < days[0] ? 'before' : t > days[days.length - 1] ? 'after' : 'during';
   const past = days.filter(d => d < t).reduce((a, d) => a + spentOn(d), 0);
@@ -207,7 +210,7 @@ function vTrip() {
     ${t.rateMode === 'own' ? `<input data-ch="ownRate" inputmode="decimal" aria-label="Your own rate, ${esc(u)} for 1 ${esc(t.cur)}" value="${t.ownRate || ''}">` : ''}
     <button data-act="rateMode" style="align-self:flex-start;min-height:44px;font-size:14px;font-weight:600;color:var(--acc)">${t.rateMode === 'own' ? 'Go back to the automatic rate' : 'Use my own rate instead'}</button></div>`;
   }
-  const fixedHome = (t.fixed || []).reduce((a, f) => a + toHome(f.amt, f.cur), 0);
+  const fixedHome = fixedTotal(t), bm = budgetMode(t);
   const fr = ui.fixedDraft || { name: '', amt: '' };
   const fp = readAmt(fr.amt, t.home);
   return `<main>
@@ -225,7 +228,6 @@ function vTrip() {
    <div><label class="lbl" for="ed">Last day</label><input id="ed" type="date" data-ch="end" value="${esc(t.end)}"></div>
   </div>
   <p class="muted" style="margin-top:-6px">${dCount ? dCount + ' days. The app counts days from your dates, so it never needs your location.' : 'Pick your dates. The app counts days from them, not from your location.'}</p>
-  <div><label class="lbl" for="bd">Day to day budget (${esc(u)})</label><input id="bd" data-ch="budget" inputmode="decimal" value="${esc(t.budget)}" placeholder="1500"><p class="muted" style="margin-top:6px">Food, shopping and transport on the trip. Fixed costs stay apart.</p></div>
   <div class="box" style="display:flex;flex-direction:column;gap:4px">
    <p class="lbl">Fixed costs, paid before you go</p>
    ${(t.fixed || []).map(f => `<div class="row" style="gap:10px;padding:4px 0"><div style="flex:1;min-width:0"><p style="font-size:15px;font-weight:500;overflow-wrap:anywhere">${esc(f.name)}</p><p class="muted">${f.cur === t.home ? 'Paid in ' + esc(u) : 'Paid as ' + esc(amtText(f.amt, f.cur))}</p></div><p style="font-weight:600;white-space:nowrap">${hm(toHome(f.amt, f.cur))}</p><button class="x" data-act="delFixed" data-id="${f.id}" aria-label="Remove ${esc(f.name)}">${icon(P.x, 18)}</button></div>`).join('')}
@@ -233,10 +235,17 @@ function vTrip() {
    <p class="muted" id="fxhint" style="line-height:1.4">${fp.amt > 0 ? 'Read as ' + esc(fp.cur === t.home ? n2(fp.amt) + ' ' + u : amtText(fp.amt, fp.cur) + ', about ' + hm(toHome(fp.amt, fp.cur))) + '.' : 'Type the amount as it was charged. With no currency word it counts as ' + esc(u) + '.'}</p>
    <button class="pill alt" data-act="addFixed" style="min-height:44px;margin-top:6px">Add fixed cost</button>
   </div>
+  <div style="display:flex;flex-direction:column;gap:10px">
+   <p class="lbl" style="margin:0">Your budget</p>
+   <div class="grid2"><button class="opt ${bm === 'total' ? 'on' : ''}" data-act="bmode" data-v="total" aria-pressed="${bm === 'total'}">Total trip budget</button><button class="opt ${bm === 'day' ? 'on' : ''}" data-act="bmode" data-v="day" aria-pressed="${bm === 'day'}">Day to day only</button></div>
+   ${bm === 'total'
+    ? `<div><label class="lbl" for="bt">Total trip budget (${esc(u)})</label><input id="bt" data-ch="total" inputmode="decimal" value="${esc(t.total || '')}" placeholder="5000"><p class="muted" style="margin-top:6px;line-height:1.4">Everything for the trip, fixed costs included. ${+t.total > 0 ? (dayBudget(t) > 0 ? 'After fixed costs, ' + hm(dayBudget(t)) + ' is left for day to day spending.' : 'Your fixed costs already use the whole budget.') : 'The app takes off your fixed costs and the rest becomes your day to day budget.'}</p></div>`
+    : `<div><label class="lbl" for="bd">Day to day budget (${esc(u)})</label><input id="bd" data-ch="budget" inputmode="decimal" value="${esc(t.budget || '')}" placeholder="1500"><p class="muted" style="margin-top:6px">Food, shopping and transport on the trip. Fixed costs stay apart.</p></div>`}
+  </div>
   <div class="box" style="display:flex;flex-direction:column;gap:8px">
    <div class="row" style="justify-content:space-between"><span>Fixed costs</span><span>${hm(fixedHome)}</span></div>
-   <div class="row" style="justify-content:space-between"><span>Day to day budget</span><span>${hm(+t.budget || 0)}</span></div>
-   <div class="row" style="justify-content:space-between;font-weight:700"><span>Whole trip</span><span>${hm(fixedHome + (+t.budget || 0))}</span></div>
+   <div class="row" style="justify-content:space-between"><span>Day to day budget</span><span>${hm(dayBudget(t))}</span></div>
+   <div class="row" style="justify-content:space-between;font-weight:700"><span>Whole trip</span><span>${hm(fixedHome + dayBudget(t))}</span></div>
   </div>
   <p class="err" role="alert">${esc(ui.err)}</p>
   <button class="pill" data-act="toBudget">See my budget</button>
@@ -396,7 +405,7 @@ function closeDay(fromTyped) {
   ck.summary = [["That day's cap", hm(capBefore)], ['Moved to the day before', yAdd > 0 ? hm(yAdd) : 'None'], ['Card rate', rateNew ? '1 ' + t.cur + ' = ' + (rateNew < 0.01 ? rateNew.toFixed(5) : rateNew.toFixed(4)) + ' ' + unit() : 'Not on this statement'], ["Next day's cap", nextCap == null ? 'Trip over' : hm(nextCap)], ['Trip left', G ? hm(G.budget - G.days.filter(d => d <= ck.day).reduce((a, d) => a + spentOn(d), 0)) : '']];
   render();
 }
-function capFor(k) { const days = tripDays(), budget = +S.trip.budget || 0, i = days.indexOf(k); if (i < 0) return 0; const before = days.slice(0, i).reduce((a, d) => a + spentOn(d), 0); return (budget - before) / (days.length - i); }
+function capFor(k) { const days = tripDays(), budget = dayBudget(S.trip), i = days.indexOf(k); if (i < 0) return 0; const before = days.slice(0, i).reduce((a, d) => a + spentOn(d), 0); return (budget - before) / (days.length - i); }
 
 // ---------- render & events ----------
 const app = document.getElementById('app');
@@ -415,7 +424,7 @@ function render() {
   app.innerHTML = band(c) + body + nav();
 }
 function go(to) { ui.screen = to; ui.err = ''; ui.resetArm = false; if (to !== 'add') ui.draft = null; render(); window.scrollTo(0, 0); }
-function ensureTrip() { if (!S.trip) S.trip = { name: '', home: 'KWD', country: '', cur: '', start: '', end: '', budget: '', fixed: [], rateMode: 'live', cardRates: {}, ownRate: 0 }; return S.trip; }
+function ensureTrip() { if (!S.trip) S.trip = { name: '', home: 'KWD', country: '', cur: '', start: '', end: '', budget: '', total: '', budgetMode: 'total', fixed: [], rateMode: 'live', cardRates: {}, ownRate: 0 }; return S.trip; }
 
 app.addEventListener('click', ev => {
   const b = ev.target.closest('[data-act]'); if (!b) return;
@@ -423,11 +432,12 @@ app.addEventListener('click', ev => {
   if (a === 'go') go(b.dataset.to);
   else if (a === 'next') { ui.slide = Math.min(SLIDES.length - 1, ui.slide + 1); render(); }
   else if (a === 'prev') { ui.slide = Math.max(0, ui.slide - 1); render(); }
-  else if (a === 'skip') { S.seenIntro = true; save(); ui.slide = 0; go(S.trip && S.trip.budget ? 'budget' : 'trip'); }
+  else if (a === 'skip') { S.seenIntro = true; save(); ui.slide = 0; go(S.trip && dayBudget(S.trip) > 0 ? 'budget' : 'trip'); }
   else if (a === 'intro') { ui.slide = 0; go('intro'); }
-  else if (a === 'toBudget') { if (!t || !t.cur || !t.start || !t.end || !(+t.budget > 0)) { ui.err = 'Add where you are going, both dates and a day to day budget first.'; render(); return; } if (t.end < t.start) { ui.err = 'The last day is before the first day.'; render(); return; } if (t.country === OTHER && (t.cur.length !== 3 || !(rateFor(t.cur) > 0) || (t.rateMode === 'own' && !(t.ownRate > 0)))) { ui.err = 'Add the local currency code and insert the home currency conversion first.'; render(); return; } go('budget'); }
+  else if (a === 'toBudget') { if (!t || !t.cur || !t.start || !t.end || !(dayBudget(t) > 0)) { ui.err = t && budgetMode(t) === 'total' && +t.total > 0 ? 'Your total budget is not more than your fixed costs, so nothing is left for day to day.' : 'Add where you are going, both dates and your budget first.'; render(); return; } if (t.end < t.start) { ui.err = 'The last day is before the first day.'; render(); return; } if (t.country === OTHER && (t.cur.length !== 3 || !(rateFor(t.cur) > 0) || (t.rateMode === 'own' && !(t.ownRate > 0)))) { ui.err = 'Add the local currency code and insert the home currency conversion first.'; render(); return; } go('budget'); }
   else if (a === 'pick') { ui.pick = !ui.pick; ui.q = ''; render(); if (ui.pick) { const s = document.getElementById('cs'); if (s) s.focus(); } }
   else if (a === 'country') { const tr = ensureTrip(); setCountry(tr, b.dataset.v); ui.pick = false; ui.q = ''; ui.err = ''; save(); render(); if (tr.country === OTHER) { const f = document.getElementById(tr.otherName ? 'oc' : 'on'); if (f) f.focus(); } }
+  else if (a === 'bmode') { const tr = ensureTrip(); tr.budgetMode = b.dataset.v; ui.err = ''; save(); render(); }
   else if (a === 'rateMode') { t.rateMode = t.rateMode === 'own' ? (t.cardRates && t.cardRates[t.cur] ? 'card' : 'live') : 'own'; if (t.rateMode === 'own' && !(t.ownRate > 0)) t.ownRate = +rateFor(t.cur).toPrecision(4); save(); render(); }
   else if (a === 'addFixed') { const tr = ensureTrip(), fr = ui.fixedDraft || {}, p = readAmt(fr.amt || '', tr.home); if (!(fr.name || '').trim() || !(p.amt > 0)) { ui.err = 'Add a name and an amount for the fixed cost.'; render(); return; } tr.fixed.push({ id: S.next++, name: fr.name.trim().slice(0, 60), amt: p.amt, cur: p.cur }); ui.fixedDraft = null; ui.err = ''; save(); render(); }
   else if (a === 'delFixed') { t.fixed = t.fixed.filter(f => String(f.id) !== b.dataset.id); save(); render(); }
@@ -452,6 +462,7 @@ app.addEventListener('change', ev => {
   else if (k === 'cur') { t.cur = el.value; t.rateMode = t.cardRates && t.cardRates[t.cur] ? 'card' : 'live'; }
   else if (k === 'home') { t.home = el.value; refreshRates(true); }
   else if (k === 'budget') t.budget = el.value.replace(/[^0-9.]/g, '');
+  else if (k === 'total') t.total = el.value.replace(/[^0-9.]/g, '');
   else if (k === 'ownRate') { t.ownRate = parseFloat(el.value) || 0; if (t.ownRate > 0) t.rateMode = 'own'; }
   else if (k === 'name') { t.name = el.value; t.nameAuto = !el.value; }
   else t[k] = el.value;
