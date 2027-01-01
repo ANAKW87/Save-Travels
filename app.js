@@ -62,8 +62,7 @@ let S = load();
 let ui = { screen: S.seenIntro ? (S.trip ? 'budget' : 'trip') : 'intro', slide: 0, draft: null, ck: null, resetArm: false, err: '' };
 
 function load() { try { const s = JSON.parse(localStorage.getItem(KEY)); return s && typeof s === 'object' ? Object.assign(blank(), s) : blank(); } catch (e) { return blank(); } }
-function fixOld() { if (S.trip && S.trip.country === 'Another country') S.trip.country = OTHER; }
-fixOld();
+function fixOld() { const t = S.trip; if (!t) return; if (t.country === 'Another country') t.country = OTHER; if (!(+t.total > 0) && +t.budget > 0) { t.total = String(Math.round((+t.budget + fixedTotal(t)) * 1000) / 1000); } t.budgetMode = 'total'; }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { ui.err = 'Your phone could not save this. Storage may be full.'; } }
 
 // ---------- helpers ----------
@@ -111,7 +110,7 @@ async function refreshRates(force) {
 
 // ---------- trip math ----------
 const fixedTotal = t => (t && t.fixed || []).reduce((a, f) => a + toHome(f.amt, f.cur), 0);
-const budgetMode = t => (t && t.budgetMode) || (t && +t.budget > 0 ? 'day' : 'total');
+const budgetMode = () => 'total';
 const dayBudget = t => (!t ? 0 : budgetMode(t) === 'total' ? Math.max(0, (+t.total || 0) - fixedTotal(t)) : +t.budget || 0);
 function tripDays() { const t = S.trip; if (!t || !t.start || !t.end) return []; const a = dnum(t.start), b = dnum(t.end); const out = []; for (let n = a; n <= b && out.length < 400; n++) out.push(kfromN(n)); return out; }
 const typedOn = k => S.entries.filter(e => e.day === k);
@@ -210,42 +209,45 @@ function vTrip() {
     ${t.rateMode === 'own' ? `<input data-ch="ownRate" inputmode="decimal" aria-label="Your own rate, ${esc(u)} for 1 ${esc(t.cur)}" value="${t.ownRate || ''}">` : ''}
     <button data-act="rateMode" style="align-self:flex-start;min-height:44px;font-size:14px;font-weight:600;color:var(--acc)">${t.rateMode === 'own' ? 'Go back to the automatic rate' : 'Use my own rate instead'}</button></div>`;
   }
-  const fixedHome = fixedTotal(t), bm = budgetMode(t);
+  const fixedHome = fixedTotal(t);
   const fr = ui.fixedDraft || { name: '', amt: '' };
   const fp = readAmt(fr.amt, t.home);
   return `<main>
   <div class="row" style="justify-content:space-between"><h1>Trip setup</h1><button data-act="intro" style="min-height:44px;font-size:14px;font-weight:600;color:var(--acc)">How it works</button></div>
-  <div><label class="lbl" for="tn">Trip name</label><input id="tn" data-ch="name" value="${esc(t.name)}" placeholder="Trip to ${esc(t.country && t.country !== OTHER ? t.country : (t.otherName || 'your destination'))}"></div>
-  <div class="grid2">
+  <div class="box" style="display:flex;flex-direction:column;gap:8px">
+   <p class="lbl" style="margin:0">1. Your budget for the whole trip</p>
+   <div style="display:grid;grid-template-columns:110px minmax(0,1fr);gap:8px">
    <div><label class="lbl" for="hc">Home currency</label><select id="hc" data-ch="home">${['KWD', 'SAR', 'AED', 'QAR', 'BHD', 'OMR', 'USD', 'GBP', 'EUR'].map(x => `<option ${x === t.home ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
-   <div><span class="lbl" id="tcl">Where to</span><button id="tc" data-act="pick" aria-labelledby="tcl" aria-expanded="${!!ui.pick}" style="width:100%;min-height:48px;padding:0 14px;border-radius:12px;background:var(--box2);border:1px solid var(--track);text-align:left;display:flex;justify-content:space-between;align-items:center;gap:6px"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;${t.country ? '' : 'color:var(--muted)'}">${esc(t.country || 'Choose')}</span><span aria-hidden="true">\u25BE</span></button></div>
+   <div><label class="lbl" for="bt">Total budget</label><input id="bt" data-ch="total" inputmode="decimal" value="${esc(t.total || '')}" placeholder="5000"></div>
+   </div>
+   <p class="muted" style="line-height:1.4">Everything for the trip: flights, hotels and daily spending.</p>
+  </div>
+  <p class="lbl" style="margin:8px 0 -4px">2. Where and when</p>
+  <div>
+   <span class="lbl" id="tcl">Where to</span><button id="tc" data-act="pick" aria-labelledby="tcl" aria-expanded="${!!ui.pick}" style="width:100%;min-height:48px;padding:0 14px;border-radius:12px;background:var(--box2);border:1px solid var(--track);text-align:left;display:flex;justify-content:space-between;align-items:center;gap:6px"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;${t.country ? '' : 'color:var(--muted)'}">${esc(t.country || 'Choose')}</span><span aria-hidden="true">\u25BE</span></button>
   </div>
   ${ui.pick ? pickerBox(t) : ''}
   ${other ? `<div class="grid2"><div><label class="lbl" for="on">Country</label><input id="on" data-ch="otherName" placeholder="Country name" value="${esc(t.otherName || '')}"></div><div><label class="lbl" for="oc">Local currency</label><input id="oc" data-ch="curCode" placeholder="e.g. ZAR" maxlength="3" autocapitalize="characters" value="${esc(t.cur || '')}"></div></div>` : ''}
   ${rateBox}
+  <div><label class="lbl" for="tn">Trip name</label><input id="tn" data-ch="name" value="${esc(t.name)}" placeholder="Trip to ${esc(t.country && t.country !== OTHER ? t.country : (t.otherName || 'your destination'))}"></div>
   <div class="grid2">
    <div><label class="lbl" for="sd">First day</label><input id="sd" type="date" data-ch="start" value="${esc(t.start)}"></div>
    <div><label class="lbl" for="ed">Last day</label><input id="ed" type="date" data-ch="end" value="${esc(t.end)}"></div>
   </div>
   <p class="muted" style="margin-top:-6px">${dCount ? dCount + ' days. The app counts days from your dates, so it never needs your location.' : 'Pick your dates. The app counts days from them, not from your location.'}</p>
   <div class="box" style="display:flex;flex-direction:column;gap:4px">
-   <p class="lbl">Fixed costs, paid before you go</p>
+   <p class="lbl">3. Fixed costs, paid before you go</p>
    ${(t.fixed || []).map(f => `<div class="row" style="gap:10px;padding:4px 0"><div style="flex:1;min-width:0"><p style="font-size:15px;font-weight:500;overflow-wrap:anywhere">${esc(f.name)}</p><p class="muted">${f.cur === t.home ? 'Paid in ' + esc(u) : 'Paid as ' + esc(amtText(f.amt, f.cur))}</p></div><p style="font-weight:600;white-space:nowrap">${hm(toHome(f.amt, f.cur))}</p><button class="x" data-act="delFixed" data-id="${f.id}" aria-label="Remove ${esc(f.name)}">${icon(P.x, 18)}</button></div>`).join('')}
    <div style="display:grid;grid-template-columns:minmax(0,1fr) 128px;gap:8px;margin-top:6px"><input data-fx="name" aria-label="Fixed cost name" placeholder="What was it" value="${esc(fr.name)}"><input data-fx="amt" aria-label="Fixed cost amount, add a currency word if it isn't in your home currency" placeholder="145 or 33000 yen" value="${esc(fr.amt)}"></div>
    <p class="muted" id="fxhint" style="line-height:1.4">${fp.amt > 0 ? 'Read as ' + esc(fp.cur === t.home ? n2(fp.amt) + ' ' + u : amtText(fp.amt, fp.cur) + ', about ' + hm(toHome(fp.amt, fp.cur))) + '.' : 'Type the amount as it was charged. With no currency word it counts as ' + esc(u) + '.'}</p>
    <button class="pill alt" data-act="addFixed" style="min-height:44px;margin-top:6px">Add fixed cost</button>
   </div>
-  <div style="display:flex;flex-direction:column;gap:10px">
-   <p class="lbl" style="margin:0">Your budget</p>
-   <div class="grid2"><button class="opt ${bm === 'total' ? 'on' : ''}" data-act="bmode" data-v="total" aria-pressed="${bm === 'total'}">Total trip budget</button><button class="opt ${bm === 'day' ? 'on' : ''}" data-act="bmode" data-v="day" aria-pressed="${bm === 'day'}">Day to day only</button></div>
-   ${bm === 'total'
-    ? `<div><label class="lbl" for="bt">Total trip budget (${esc(u)})</label><input id="bt" data-ch="total" inputmode="decimal" value="${esc(t.total || '')}" placeholder="5000"><p class="muted" style="margin-top:6px;line-height:1.4">Everything for the trip, fixed costs included. ${+t.total > 0 ? (dayBudget(t) > 0 ? 'After fixed costs, ' + hm(dayBudget(t)) + ' is left for day to day spending.' : 'Your fixed costs already use the whole budget.') : 'The app takes off your fixed costs and the rest becomes your day to day budget.'}</p></div>`
-    : `<div><label class="lbl" for="bd">Day to day budget (${esc(u)})</label><input id="bd" data-ch="budget" inputmode="decimal" value="${esc(t.budget || '')}" placeholder="1500"><p class="muted" style="margin-top:6px">Food, shopping and transport on the trip. Fixed costs stay apart.</p></div>`}
-  </div>
   <div class="box" style="display:flex;flex-direction:column;gap:8px">
-   <div class="row" style="justify-content:space-between"><span>Fixed costs</span><span>${hm(fixedHome)}</span></div>
-   <div class="row" style="justify-content:space-between"><span>Day to day budget</span><span>${hm(dayBudget(t))}</span></div>
-   <div class="row" style="justify-content:space-between;font-weight:700"><span>Whole trip</span><span>${hm(fixedHome + dayBudget(t))}</span></div>
+   <p class="lbl" style="margin:0">4. Your day to day budget</p>
+   <div class="row" style="justify-content:space-between"><span>Total trip budget</span><span>${hm(+t.total || 0)}</span></div>
+   <div class="row" style="justify-content:space-between"><span>Fixed costs</span><span>${fixedHome > 0 ? '\u2212 ' + hm(fixedHome) : hm(0)}</span></div>
+   <div class="row" style="justify-content:space-between;font-weight:700;border-top:1px solid var(--box2);padding-top:8px"><span>Left for day to day</span><span>${hm(dayBudget(t))}</span></div>
+   <p class="muted" style="line-height:1.4">${!(+t.total > 0) ? 'Add your total budget and this works itself out.' : dayBudget(t) <= 0 ? 'Your fixed costs use the whole budget, so nothing is left for day to day.' : dCount ? 'That\u2019s about ' + hm(dayBudget(t) / dCount) + ' a day for ' + dCount + ' days. It adjusts every day as you spend.' : 'Pick your dates to see how much that is per day.'}</p>
   </div>
   <p class="err" role="alert">${esc(ui.err)}</p>
   <button class="pill" data-act="toBudget">See my budget</button>
@@ -254,7 +256,7 @@ function vTrip() {
   </main>`;
 }
 
-function needTrip() { return `<main><h1>Set up your trip first</h1><p class="soft" style="line-height:1.5">Add where you are going, your dates and your day to day budget.</p><button class="pill" data-act="go" data-to="trip">Go to Trip</button></main>`; }
+function needTrip() { return `<main><h1>Set up your trip first</h1><p class="soft" style="line-height:1.5">Add your total budget, where you are going and your dates.</p><button class="pill" data-act="go" data-to="trip">Go to Trip</button></main>`; }
 
 function vBudget() {
   const F = figures(); if (!F || !(F.budget > 0)) return needTrip();
@@ -477,6 +479,7 @@ app.addEventListener('input', ev => {
 
 app.addEventListener('keydown', ev => { if (ev.target.dataset && ev.target.dataset.search && ev.key === 'Enter') { ev.preventDefault(); const f = document.querySelector('#cl [data-act=country]'); if (f) f.click(); } });
 
+fixOld(); if (S.trip) save();
 render();
 refreshRates(false);
 if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
