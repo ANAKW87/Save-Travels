@@ -139,14 +139,9 @@ function themeOf() {
 }
 function band(c) {
   if (!c) return '';
-  let art = '';
-  if (c[2] === 'jp') art = '<circle cx="338" cy="28" r="19" fill="#BC002D"/><g fill="#F2A7B8"><ellipse cx="262" cy="16" rx="5" ry="3" transform="rotate(-30 262 16)"/><ellipse cx="282" cy="40" rx="5" ry="3" transform="rotate(25 282 40)"/><ellipse cx="232" cy="34" rx="4" ry="2.5" transform="rotate(-60 232 34)"/><ellipse cx="300" cy="12" rx="4" ry="2.5" transform="rotate(40 300 12)"/><ellipse cx="372" cy="48" rx="4" ry="2.5" transform="rotate(-20 372 48)"/></g>';
-  else if (c[2] === 'us') { art = '<g fill="#B22234">'; for (let y = 0; y < 56; y += 16) art += `<rect x="230" y="${y}" width="160" height="8"/>`; art += '</g><g fill="#FFFFFF">'; for (let y = 8; y < 56; y += 16) art += `<rect x="230" y="${y}" width="160" height="8"/>`; art += '</g><rect x="230" y="0" width="68" height="32" fill="#3C3B6E"/><g fill="#FFFFFF">'; for (let r = 0; r < 3; r++) for (let k = 0; k < 5; k++) art += `<circle cx="${240 + k * 12 + (r % 2) * 6}" cy="${8 + r * 8}" r="2"/>`; art += '</g>'; }
-  else if (c[2] === 'th') art = '<g fill="#E9B949"><polygon points="300,56 322,14 344,56"/><polygon points="314,30 322,4 330,30"/><polygon points="256,56 272,26 288,56"/><polygon points="352,56 368,26 384,56"/></g><g fill="#0E2826"><rect x="318" y="40" width="8" height="16"/><rect x="268" y="44" width="8" height="12"/><rect x="364" y="44" width="8" height="12"/></g>';
-  else if (window.MOTIFS && window.MOTIFS.ribbon(c[2])) art = window.MOTIFS.ribbon(c[2]) + window.MOTIFS.art(c[2]);
-  else c[3].forEach((col, i, a) => { const x = 360 - a.length * 16 + i * 16; art += `<polygon points="${x},56 ${x + 22},0 ${x + 38},0 ${x + 16},56" fill="${col}"/>`; });
-  const sub = { jp: 'Sun and sakura theme', us: 'Stars and stripes theme', th: 'Temple gold theme' }[c[2]] || (window.MOTIFS && window.MOTIFS.sub(c[2])) || 'Trip currency ' + c[1];
-  return `<div class="band" aria-hidden="true"><svg width="100%" height="56" viewBox="0 0 390 56" preserveAspectRatio="xMaxYMid meet">${art}</svg><b>${esc(c[0])}</b><small>${esc(sub)}</small></div>`;
+  let art = window.MOTIFS ? window.MOTIFS.ribbon(c[2]) : '';
+  if (!art && c[3]) c[3].forEach((col, i, a) => { const x = 360 - a.length * 16 + i * 16; art += `<polygon points="${x},56 ${x + 22},0 ${x + 38},0 ${x + 16},56" fill="${col}"/>`; });
+  return `<div class="band" aria-hidden="true"><svg width="100%" height="56" viewBox="0 0 390 56" preserveAspectRatio="xMaxYMid meet">${art}</svg><b>${esc(c[0])}</b><small>${esc('Trip currency ' + c[1])}</small></div>`;
 }
 
 // ---------- screens ----------
