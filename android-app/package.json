@@ -1,0 +1,17 @@
+{
+  "name": "save-travels-android",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Android shell for the Save Travels web app, with a home screen widget.",
+  "scripts": {
+    "web": "node scripts/copy-web.js",
+    "sync": "node scripts/copy-web.js && npx cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "9.2.1",
+    "@capacitor/core": "9.2.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "9.2.1"
+  }
+}

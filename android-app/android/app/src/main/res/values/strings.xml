@@ -1,0 +1,8 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Save Travels</string>
+    <string name="title_activity_main">Save Travels</string>
+    <string name="package_name">com.anakw87.savetravels</string>
+    <string name="custom_url_scheme">com.anakw87.savetravels</string>
+    <string name="widget_description">What is left today and for your trip, with a button to add a payment.</string>
+</resources>

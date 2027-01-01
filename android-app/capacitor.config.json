@@ -1,0 +1,8 @@
+{
+  "appId": "com.anakw87.savetravels",
+  "appName": "Save Travels",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#121214"
+  }
+}
