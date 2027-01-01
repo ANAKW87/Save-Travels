@@ -50,7 +50,7 @@ const WORDS = [[/yen|jpy|¥/i, 'JPY'], [/eur|€/i, 'EUR'], [/usd|dollar|\$/i, '
 
 const SLIDES = [
   { t: 'Your trip budget, one day at a time', b: 'Set up your trip once. Every day the app tells you how much you can spend, and warns you before you go over.', d: P.pulse, pts: [], logo: true },
-  { t: 'Start with Trip', b: 'Tell the app about your trip before you leave.', d: P.trip, pts: ['Where you are going and your dates', 'Your day to day budget for food, shopping and transport', 'Fixed costs paid before you go, like flights and hotels, in any currency'] },
+  { t: 'Start with Trip', b: 'Tell the app about your trip before you leave.', d: P.trip, pts: ['How much you have for the whole trip', 'Where you are going and your dates', 'Fixed costs like flights and hotels, in any currency', 'The app works out what is left for each day'] },
   { t: 'Budget shows where you stand', b: 'One look tells you if today is on track.', d: P.budget, pts: ["What's left to spend today", 'What is left for the whole trip', 'Where you will end up if you keep this pace'] },
   { t: 'Add each payment in Day to day', b: 'It takes five seconds, right after you pay.', d: P.day, pts: ['Type the amount from the receipt', 'Pick Food, Shopping or Transport', 'Flip the cash switch if you paid cash'] },
   { t: 'Every night, share your bank statement', b: 'Before bed, attach one screenshot of the day from your bank app.', d: P.clip, pts: ['Checks what you typed against what the bank charged', 'Catches payments you forgot to type', "Swaps the estimated exchange rate for your card's real one"], key: true }
