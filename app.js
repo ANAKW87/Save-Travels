@@ -41,7 +41,7 @@ const COUNTRIES = [
   ['Turkey', 'TRY', 'tr', ['#E30A17', '#FFFFFF', '#E30A17']], ['United Arab Emirates', 'AED', 'ae', ['#FF0000', '#00732F', '#FFFFFF', '#000000']],
   ['United Kingdom', 'GBP', 'gb', ['#012169', '#FFFFFF', '#C8102E', '#FFFFFF', '#012169']], ['United States', 'USD', 'us', null]
 ];
-const OTHER = 'Another country';
+const OTHER = 'Other country';
 const CURRENCIES = ['AED', 'AUD', 'AZN', 'BAM', 'BHD', 'CAD', 'CHF', 'CNY', 'CZK', 'EGP', 'EUR', 'GBP', 'GEL', 'HKD', 'IDR', 'INR', 'JOD', 'JPY', 'KRW', 'KWD', 'LBP', 'MAD', 'MVR', 'MYR', 'NOK', 'NZD', 'OMR', 'PHP', 'QAR', 'SAR', 'SEK', 'SGD', 'SYP', 'THB', 'TRY', 'USD', 'VND', 'ZAR'];
 // Rough value of 1 unit in US dollars: used only until live rates load.
 const USD = { USD: 1, KWD: 3.26, SAR: 0.2667, AED: 0.2723, QAR: 0.2747, BHD: 2.65, OMR: 2.6, GBP: 1.27, EUR: 1.08, SEK: 0.095, NOK: 0.093, CHF: 1.13, JPY: 0.0064, CAD: 0.73, INR: 0.0118, EGP: 0.02, LBP: 0.0000112, SYP: 0.000077, THB: 0.0293, TRY: 0.029, BAM: 0.55, GEL: 0.37, AZN: 0.59, MYR: 0.22, IDR: 0.000062, MVR: 0.065, KRW: 0.00072, SGD: 0.75, JOD: 1.41, MAD: 0.1, AUD: 0.66, CNY: 0.14, CZK: 0.043, HKD: 0.128, NZD: 0.6, PHP: 0.017, VND: 0.000039, ZAR: 0.054 };
@@ -62,6 +62,8 @@ let S = load();
 let ui = { screen: S.seenIntro ? (S.trip ? 'budget' : 'trip') : 'intro', slide: 0, draft: null, ck: null, resetArm: false, err: '' };
 
 function load() { try { const s = JSON.parse(localStorage.getItem(KEY)); return s && typeof s === 'object' ? Object.assign(blank(), s) : blank(); } catch (e) { return blank(); } }
+function fixOld() { if (S.trip && S.trip.country === 'Another country') S.trip.country = OTHER; }
+fixOld();
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { ui.err = 'Your phone could not save this. Storage may be full.'; } }
 
 // ---------- helpers ----------
@@ -168,13 +170,36 @@ function vIntro() {
   </main>`;
 }
 
+function pickList(q) {
+  const n = String(q || '').trim().toLowerCase();
+  const hits = COUNTRIES.filter(c => !n || c[0].toLowerCase().includes(n) || c[1].toLowerCase() === n);
+  return hits.map(c => `<button class="opt" data-act="country" data-v="${esc(c[0])}" style="display:flex;align-items:center;gap:8px;text-align:left;width:100%;padding:8px 12px">${esc(c[0])}<span class="muted" style="margin-left:auto">${c[1]}</span></button>`).join('') +
+    (hits.length ? '' : '<p class="muted" style="padding:6px 2px">No country by that name. Pick Other country below.</p>') +
+    `<button class="opt" data-act="country" data-v="${OTHER}" style="display:flex;align-items:center;gap:8px;text-align:left;width:100%;padding:8px 12px">${OTHER}<span class="muted" style="margin-left:auto">type your own rate</span></button>`;
+}
+function pickerBox(t) {
+  return `<div class="box" style="display:flex;flex-direction:column;gap:8px"><input id="cs" data-search="1" type="search" placeholder="Search countries" aria-label="Search countries" value="${esc(ui.q || '')}" autocomplete="off">
+  <div id="cl" role="listbox" style="display:flex;flex-direction:column;gap:6px;max-height:300px;overflow-y:auto">${pickList(ui.q)}</div></div>`;
+}
+function setCountry(t, v) {
+  t.country = v;
+  if (!t.name || t.nameAuto) { t.name = v && v !== OTHER ? 'Trip to ' + v : (t.otherName ? 'Trip to ' + t.otherName : ''); t.nameAuto = true; }
+  const c = countryOf(v);
+  if (c) { t.cur = c[1]; t.rateMode = t.cardRates && t.cardRates[t.cur] ? 'card' : 'live'; }
+  else if (v === OTHER) { if (COUNTRIES.some(x => x[1] === t.cur)) t.cur = ''; t.rateMode = t.cardRates && t.cardRates[t.cur] ? 'card' : 'own'; if (t.rateMode === 'own') t.ownRate = 0; }
+}
 function vTrip() {
   const t = S.trip || { name: '', home: 'KWD', country: '', cur: '', start: '', end: '', budget: '', fixed: [], rateMode: 'live', cardRates: {} };
   const c = countryOf(t.country), other = t.country === OTHER;
   const dCount = tripDays().length;
   const u = t.home === 'KWD' ? 'KD' : t.home;
   let rateBox = '';
-  if (t.cur && t.cur !== t.home) {
+  if (other) {
+    const card = t.rateMode === 'card' && t.cardRates && t.cardRates[t.cur];
+    rateBox = `<div class="box" style="display:flex;flex-direction:column;gap:8px"><label class="lbl" for="or" style="margin:0">Home currency conversion</label>
+    <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><span style="font-weight:600">1 ${esc(t.cur || 'local')} =</span><input id="or" data-ch="ownRate" inputmode="decimal" placeholder="Insert Home currency conversion" value="${t.rateMode === 'own' && t.ownRate ? t.ownRate : ''}" style="flex:1;min-width:150px"><span style="font-weight:600">${esc(u)}</span></div>
+    <p class="muted" style="line-height:1.4">${card ? 'Now using your card\u2019s real rate from your statements: ' + t.cardRates[t.cur].toPrecision(4) + ' ' + esc(u) + '. Type a rate to use your own instead.' : 'Type how much 1 unit of the local currency is in ' + esc(u) + '. Your first day check then swaps in your card\u2019s real rate.'}</p></div>`;
+  } else if (t.cur && t.cur !== t.home) {
     const r = rateFor(t.cur), live = perHome(t.cur);
     const f = v => (v < 0.001 ? v.toPrecision(3) : v < 0.01 ? v.toFixed(5) : v.toFixed(4));
     const src = t.rateMode === 'card' && t.cardRates && t.cardRates[t.cur] ? "Your card's real rate, worked out from your statements." : t.rateMode === 'own' ? 'Your own rate.' : 'Estimate: the live rate of ' + f(live) + ' ' + u + ' plus a typical 1.5% bank fee. Your first day check swaps in your card\u2019s real rate.';
@@ -187,12 +212,13 @@ function vTrip() {
   const fp = readAmt(fr.amt, t.home);
   return `<main>
   <div class="row" style="justify-content:space-between"><h1>Trip setup</h1><button data-act="intro" style="min-height:44px;font-size:14px;font-weight:600;color:var(--acc)">How it works</button></div>
-  <div><label class="lbl" for="tn">Trip name</label><input id="tn" data-ch="name" value="${esc(t.name)}" placeholder="Trip to ${esc(t.country && t.country !== OTHER ? t.country : 'your destination')}"></div>
+  <div><label class="lbl" for="tn">Trip name</label><input id="tn" data-ch="name" value="${esc(t.name)}" placeholder="Trip to ${esc(t.country && t.country !== OTHER ? t.country : (t.otherName || 'your destination'))}"></div>
   <div class="grid2">
    <div><label class="lbl" for="hc">Home currency</label><select id="hc" data-ch="home">${['KWD', 'SAR', 'AED', 'QAR', 'BHD', 'OMR', 'USD', 'GBP', 'EUR'].map(x => `<option ${x === t.home ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
-   <div><label class="lbl" for="tc">Where to</label><select id="tc" data-ch="country"><option value="" ${!t.country ? 'selected' : ''}>Choose</option>${COUNTRIES.map(x => `<option ${x[0] === t.country ? 'selected' : ''}>${esc(x[0])}</option>`).join('')}<option ${other ? 'selected' : ''}>${OTHER}</option></select></div>
+   <div><span class="lbl" id="tcl">Where to</span><button id="tc" data-act="pick" aria-labelledby="tcl" aria-expanded="${!!ui.pick}" style="width:100%;min-height:48px;padding:0 14px;border-radius:12px;background:var(--box2);border:1px solid var(--track);text-align:left;display:flex;justify-content:space-between;align-items:center;gap:6px"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;${t.country ? '' : 'color:var(--muted)'}">${esc(t.country || 'Choose')}</span><span aria-hidden="true">\u25BE</span></button></div>
   </div>
-  ${other ? `<div><label class="lbl" for="oc">Trip currency</label><select id="oc" data-ch="cur">${CURRENCIES.map(x => `<option ${x === t.cur ? 'selected' : ''}>${x}</option>`).join('')}</select></div>` : ''}
+  ${ui.pick ? pickerBox(t) : ''}
+  ${other ? `<div class="grid2"><div><label class="lbl" for="on">Country</label><input id="on" data-ch="otherName" placeholder="Country name" value="${esc(t.otherName || '')}"></div><div><label class="lbl" for="oc">Local currency</label><input id="oc" data-ch="curCode" placeholder="e.g. ZAR" maxlength="3" autocapitalize="characters" value="${esc(t.cur || '')}"></div></div>` : ''}
   ${rateBox}
   <div class="grid2">
    <div><label class="lbl" for="sd">First day</label><input id="sd" type="date" data-ch="start" value="${esc(t.start)}"></div>
@@ -399,7 +425,9 @@ app.addEventListener('click', ev => {
   else if (a === 'prev') { ui.slide = Math.max(0, ui.slide - 1); render(); }
   else if (a === 'skip') { S.seenIntro = true; save(); ui.slide = 0; go(S.trip && S.trip.budget ? 'budget' : 'trip'); }
   else if (a === 'intro') { ui.slide = 0; go('intro'); }
-  else if (a === 'toBudget') { if (!t || !t.cur || !t.start || !t.end || !(+t.budget > 0)) { ui.err = 'Add where you are going, both dates and a day to day budget first.'; render(); return; } if (t.end < t.start) { ui.err = 'The last day is before the first day.'; render(); return; } go('budget'); }
+  else if (a === 'toBudget') { if (!t || !t.cur || !t.start || !t.end || !(+t.budget > 0)) { ui.err = 'Add where you are going, both dates and a day to day budget first.'; render(); return; } if (t.end < t.start) { ui.err = 'The last day is before the first day.'; render(); return; } if (t.country === OTHER && (t.cur.length !== 3 || !(rateFor(t.cur) > 0) || (t.rateMode === 'own' && !(t.ownRate > 0)))) { ui.err = 'Add the local currency code and insert the home currency conversion first.'; render(); return; } go('budget'); }
+  else if (a === 'pick') { ui.pick = !ui.pick; ui.q = ''; render(); if (ui.pick) { const s = document.getElementById('cs'); if (s) s.focus(); } }
+  else if (a === 'country') { const tr = ensureTrip(); setCountry(tr, b.dataset.v); ui.pick = false; ui.q = ''; ui.err = ''; save(); render(); if (tr.country === OTHER) { const f = document.getElementById(tr.otherName ? 'oc' : 'on'); if (f) f.focus(); } }
   else if (a === 'rateMode') { t.rateMode = t.rateMode === 'own' ? (t.cardRates && t.cardRates[t.cur] ? 'card' : 'live') : 'own'; if (t.rateMode === 'own' && !(t.ownRate > 0)) t.ownRate = +rateFor(t.cur).toPrecision(4); save(); render(); }
   else if (a === 'addFixed') { const tr = ensureTrip(), fr = ui.fixedDraft || {}, p = readAmt(fr.amt || '', tr.home); if (!(fr.name || '').trim() || !(p.amt > 0)) { ui.err = 'Add a name and an amount for the fixed cost.'; render(); return; } tr.fixed.push({ id: S.next++, name: fr.name.trim().slice(0, 60), amt: p.amt, cur: p.cur }); ui.fixedDraft = null; ui.err = ''; save(); render(); }
   else if (a === 'delFixed') { t.fixed = t.fixed.filter(f => String(f.id) !== b.dataset.id); save(); render(); }
@@ -419,20 +447,24 @@ app.addEventListener('change', ev => {
   if (el.dataset.file) { readShot(el.files && el.files[0]); el.value = ''; return; }
   const k = el.dataset.ch; if (!k) return;
   const t = ensureTrip(); ui.err = '';
-  if (k === 'country') { t.country = el.value; if (!t.name || t.nameAuto) { t.name = el.value && el.value !== OTHER ? 'Trip to ' + el.value : ''; t.nameAuto = true; } const c = countryOf(el.value); if (c) t.cur = c[1]; else if (el.value === OTHER && !t.cur) t.cur = 'USD'; t.rateMode = t.cardRates && t.cardRates[t.cur] ? 'card' : 'live'; }
+  if (k === 'otherName') { t.otherName = el.value.trim().slice(0, 40); if (!t.name || t.nameAuto) { t.name = t.otherName ? 'Trip to ' + t.otherName : ''; t.nameAuto = true; } }
+  else if (k === 'curCode') { t.cur = el.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 3); t.rateMode = t.cardRates && t.cardRates[t.cur] ? 'card' : 'own'; }
   else if (k === 'cur') { t.cur = el.value; t.rateMode = t.cardRates && t.cardRates[t.cur] ? 'card' : 'live'; }
   else if (k === 'home') { t.home = el.value; refreshRates(true); }
   else if (k === 'budget') t.budget = el.value.replace(/[^0-9.]/g, '');
-  else if (k === 'ownRate') t.ownRate = parseFloat(el.value) || 0;
+  else if (k === 'ownRate') { t.ownRate = parseFloat(el.value) || 0; if (t.ownRate > 0) t.rateMode = 'own'; }
   else if (k === 'name') { t.name = el.value; t.nameAuto = !el.value; }
   else t[k] = el.value;
   save(); render();
 });
 app.addEventListener('input', ev => {
   const el = ev.target;
+  if (el.dataset.search) { ui.q = el.value; const l = document.getElementById('cl'); if (l) l.innerHTML = pickList(ui.q); return; }
   if (el.dataset.dr) { ui.draft[el.dataset.dr] = el.value; if (el.dataset.dr === 'amt') { const p = document.getElementById('prev'); if (p) p.textContent = prevText(ui.draft); } }
   if (el.dataset.fx) { ui.fixedDraft = Object.assign({ name: '', amt: '' }, ui.fixedDraft, { [el.dataset.fx]: el.value }); if (el.dataset.fx === 'amt') { const h = document.getElementById('fxhint'), tr = S.trip || { home: 'KWD' }, p = readAmt(el.value, tr.home); if (h) h.textContent = p.amt > 0 ? 'Read as ' + (p.cur === tr.home ? n2(p.amt) + ' ' + unit() : amtText(p.amt, p.cur) + ', about ' + hm(toHome(p.amt, p.cur))) + '.' : 'Type the amount as it was charged. With no currency word it counts as ' + unit() + '.'; } }
 });
+
+app.addEventListener('keydown', ev => { if (ev.target.dataset && ev.target.dataset.search && ev.key === 'Enter') { ev.preventDefault(); const f = document.querySelector('#cl [data-act=country]'); if (f) f.click(); } });
 
 render();
 refreshRates(false);
